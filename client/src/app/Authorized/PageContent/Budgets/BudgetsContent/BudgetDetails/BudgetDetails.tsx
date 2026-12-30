@@ -8,24 +8,26 @@ import {
   Skeleton,
 } from "@teelur/budget-board-ui";
 import React from "react";
-import { useUserSettings } from "~/providers/UserSettingsProvider/UserSettingsProvider";
+import { useTranslation } from "react-i18next";
+import MonthlySpendingChart from "~/components/Charts/MonthlySpendingChart/MonthlySpendingChart";
 import RecurringAmountRange from "~/components/RecurringAmountRange/RecurringAmountRange";
 import RecurringPaymentStatusBadge from "~/components/RecurringPaymentStatusBadge/RecurringPaymentStatusBadge";
-import MonthlySpendingChart from "~/components/Charts/MonthlySpendingChart/MonthlySpendingChart";
-import { getCategoryIcon, getIsParentCategory } from "~/helpers/category";
-import { getDateFromMonthsAgo } from "~/helpers/datetime";
+import { getCategoryIcon } from "~/helpers/category";
 import { areStringsEqual } from "~/helpers/utils";
-import TransactionCards from "./TransactionCards/TransactionCards";
-import { useTransactionCategories } from "~/providers/TransactionCategoryProvider/TransactionCategoryProvider";
-import { useTranslation } from "react-i18next";
-import { useLocale } from "~/providers/LocaleProvider/LocaleProvider";
+import { useRecurringForecastQueries } from "~/hooks/queries/useRecurringForecastQueries";
 import { useTransactionsQuery } from "~/hooks/queries/useTransactionsQuery";
 import { CategoryTypes } from "~/models/category";
 import { RecurringPaymentStatuses } from "~/models/recurringRule";
-import { ITransaction } from "~/models/transaction";
-import { useRecurringForecastQueries } from "~/hooks/queries/useRecurringForecastQueries";
+import { useLocale } from "~/providers/LocaleProvider/LocaleProvider";
 import { usePrivacyMode } from "~/providers/PrivacyModeProvider/PrivacyModeProvider";
-import { isTransactionDirectlyCategorizedToCategory } from "~/helpers/transactions";
+import { useTransactionCategories } from "~/providers/TransactionCategoryProvider/TransactionCategoryProvider";
+import { useUserSettings } from "~/providers/UserSettingsProvider/UserSettingsProvider";
+import TransactionCards from "./TransactionCards/TransactionCards";
+import {
+  buildChartMonths,
+  buildMonthHeader,
+  matchesBudgetCategory,
+} from "./budgetDetailsUtils";
 
 interface BudgetDetailsProps {
   isOpen: boolean;
@@ -35,9 +37,9 @@ interface BudgetDetailsProps {
   directParentOnly: boolean;
 }
 
-const BudgetDetails = (props: BudgetDetailsProps): React.ReactNode => {
-  const chartLookbackMonths = 6;
+const CHART_LOOKBACK_MONTHS = 6;
 
+const BudgetDetails = (props: BudgetDetailsProps): React.ReactNode => {
   const { t } = useTranslation();
   const { dayjs, intlLocale } = useLocale();
   const { preferredCurrency, decimalPlaces } = useUserSettings();
@@ -58,87 +60,42 @@ const BudgetDetails = (props: BudgetDetailsProps): React.ReactNode => {
   const selectedMonths = [...props.months].sort(
     (a, b) => a.getTime() - b.getTime(),
   );
-  const selectedMonthRanges: { start: Date; end: Date }[] = [];
-  selectedMonths.forEach((month) => {
-    const lastRange = selectedMonthRanges[selectedMonthRanges.length - 1];
-    if (
-      lastRange &&
-      dayjs(lastRange.end).add(1, "month").isSame(month, "month")
-    ) {
-      lastRange.end = month;
-    } else {
-      selectedMonthRanges.push({ start: month, end: month });
-    }
-  });
-  const monthHeader = selectedMonthRanges
-    .map(({ start, end }) => {
-      const formattedStart = dayjs(start).format("MMMM YYYY");
-      return dayjs(start).isSame(end, "month")
-        ? formattedStart
-        : `${formattedStart} - ${dayjs(end).format("MMMM YYYY")}`;
-    })
-    .join(", ");
+  const monthHeader = buildMonthHeader(selectedMonths, dayjs);
   const selectedMonthKeys = new Set(
     selectedMonths.map((month) => dayjs(month).format("YYYY-MM")),
   );
-  const chartMonths =
-    selectedMonths.length === 1
-      ? Array.from({ length: chartLookbackMonths }, (_, i) =>
-          getDateFromMonthsAgo(i, selectedMonths[0]),
-        )
-      : selectedMonths;
+  const chartMonths = buildChartMonths(selectedMonths, CHART_LOOKBACK_MONTHS);
   const chartMonthKeys = new Set(
     chartMonths.map((month) => dayjs(month).format("YYYY-MM")),
   );
 
-  const isTransactionForCategory = (transaction: ITransaction): boolean => {
-    if (props.directParentOnly) {
-      return isTransactionDirectlyCategorizedToCategory(
-        transaction,
-        props.category ?? "",
-      );
-    }
+  const matchesSelectedCategory = (item: {
+    category: string | null;
+    subcategory: string | null;
+  }): boolean =>
+    matchesBudgetCategory(
+      item,
+      props.category,
+      props.directParentOnly,
+      allTransactionCategories,
+    );
 
-    if (
-      !props.category ||
-      getIsParentCategory(props.category, allTransactionCategories)
-    ) {
-      return areStringsEqual(transaction.category ?? "", props.category ?? "");
-    }
-    return areStringsEqual(transaction.subcategory ?? "", props.category);
-  };
-
-  const transactionsForCategory = (transactionsQuery.data ?? [])
-    .filter((transaction) =>
-      chartMonthKeys.has(dayjs(transaction.date).format("YYYY-MM")),
-    )
-    .filter(isTransactionForCategory);
-
-  const transactionsForCategoryForSelectedMonths = (
+  const transactionsForSelectedCategory = (
     transactionsQuery.data ?? []
-  )
-    .filter((transaction) =>
+  ).filter(matchesSelectedCategory);
+
+  const transactionsForCategory = transactionsForSelectedCategory.filter(
+    (transaction) =>
+      chartMonthKeys.has(dayjs(transaction.date).format("YYYY-MM")),
+  );
+
+  const transactionsForCategoryForSelectedMonths =
+    transactionsForSelectedCategory.filter((transaction) =>
       selectedMonthKeys.has(dayjs(transaction.date).format("YYYY-MM")),
-    )
-    .filter(isTransactionForCategory);
+    );
 
   const forecastForCategory = (forecastQueries.data ?? [])
-    .filter((occurrence) => {
-      if (props.directParentOnly) {
-        return isTransactionDirectlyCategorizedToCategory(
-          occurrence,
-          props.category ?? "",
-        );
-      }
-
-      if (
-        !props.category ||
-        getIsParentCategory(props.category, allTransactionCategories)
-      ) {
-        return areStringsEqual(occurrence.category ?? "", props.category ?? "");
-      }
-      return areStringsEqual(occurrence.subcategory ?? "", props.category);
-    })
+    .filter(matchesSelectedCategory)
     .sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
 
   const isExpenseCategory = areStringsEqual(
@@ -190,7 +147,7 @@ const BudgetDetails = (props: BudgetDetailsProps): React.ReactNode => {
             }
           >
             <MonthlySpendingChart
-              transactions={transactionsForCategory ?? []}
+              transactions={transactionsForCategory}
               months={chartMonths}
               includeYAxis={false}
               invertData={isExpenseCategory}
