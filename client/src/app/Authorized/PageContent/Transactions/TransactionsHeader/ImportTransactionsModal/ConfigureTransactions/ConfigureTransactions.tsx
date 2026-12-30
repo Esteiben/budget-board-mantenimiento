@@ -352,9 +352,7 @@ const ConfigureTransactions = (
         amount: getImportedTransactionAmount(row),
         account: columnsOptions.useSingleAccount
           ? columnsSelect.account?.trim() || null
-          : columnsSelect.account && row[columnsSelect.account] != null
-            ? String(row[columnsSelect.account])
-            : null,
+          : getImportedTextValue(columnsSelect.account),
         notes: getImportedTextValue(columnsSelect.notes),
         type:
           columnsOptions.includeExpensesColumn &&
