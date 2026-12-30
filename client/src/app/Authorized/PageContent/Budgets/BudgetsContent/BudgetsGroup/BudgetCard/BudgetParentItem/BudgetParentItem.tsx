@@ -3,62 +3,24 @@ import classes from "./BudgetParentItem.module.css";
 import { Flex, Group, Stack } from "@mantine/core";
 import {
   ActionIcon,
-  AmountText,
   BodyText,
   Button,
   HeadingText,
   Popover,
-  Progress,
 } from "@teelur/budget-board-ui";
 import { ChevronDown, PencilIcon, TrashIcon } from "lucide-react";
-import { Trans, useTranslation } from "react-i18next";
-import CategoryIconPicker from "~/components/CategoryIconPicker/CategoryIconPicker";
-import BudgetMetrics from "../BudgetMetrics/BudgetMetrics";
-import RolloverButton from "../RolloverButton/RolloverButton";
-import { type ICategoryNode } from "~/models/category";
-import { getCategoryIcon } from "~/helpers/category";
-import { useTransactionCategories } from "~/providers/TransactionCategoryProvider/TransactionCategoryProvider";
-import { useDisclosure } from "@mantine/hooks";
-import { usePrivacyMode } from "~/providers/PrivacyModeProvider/PrivacyModeProvider";
-import { useLocale } from "~/providers/LocaleProvider/LocaleProvider";
-import { useUserSettings } from "~/providers/UserSettingsProvider/UserSettingsProvider";
-import { SignDisplay } from "~/helpers/currency";
-import { roundAwayFromZero } from "~/helpers/utils";
-import BudgetLimitInput from "../BudgetLimitInput/BudgetLimitInput";
-import { useField } from "@mantine/form";
-import { IBudget } from "~/models/budget";
-import { useUpdateBudgetMutation } from "~/hooks/mutations/budgets/useUpdateBudgetMutation";
-import { useDeleteBudgetMutation } from "~/hooks/mutations/budgets/useDeleteBudgetMutation";
 import React from "react";
-
-const getProjectedProgressValue = (
-  amount: number,
-  projectedAmount: number,
-  availableLimit: number,
-  isIncome: boolean,
-) => {
-  const percentComplete = roundAwayFromZero(
-    ((amount * (isIncome ? 1 : -1)) / availableLimit) * 100,
-  );
-
-  const actualProgressValue =
-    availableLimit <= 0 ? 0 : Math.min(100, Math.max(0, percentComplete));
-
-  const projectedPercentComplete =
-    availableLimit <= 0
-      ? actualProgressValue
-      : Math.min(
-          100,
-          Math.max(
-            0,
-            roundAwayFromZero(
-              ((projectedAmount * (isIncome ? 1 : -1)) / availableLimit) * 100,
-            ),
-          ),
-        );
-
-  return Math.max(0, projectedPercentComplete - actualProgressValue);
-};
+import { useTranslation } from "react-i18next";
+import CategoryIconPicker from "~/components/CategoryIconPicker/CategoryIconPicker";
+import { getCategoryIcon } from "~/helpers/category";
+import { IBudget } from "~/models/budget";
+import { type ICategoryNode } from "~/models/category";
+import { useLocale } from "~/providers/LocaleProvider/LocaleProvider";
+import { useTransactionCategories } from "~/providers/TransactionCategoryProvider/TransactionCategoryProvider";
+import BudgetAmountSummary from "../BudgetItemShared/BudgetAmountSummary";
+import BudgetItemProgress from "../BudgetItemShared/BudgetItemProgress";
+import { useBudgetItemEditor } from "../BudgetItemShared/useBudgetItemEditor";
+import RolloverButton from "../RolloverButton/RolloverButton";
 
 interface BudgetParentItemProps {
   categoryNode: ICategoryNode;
@@ -76,16 +38,8 @@ interface BudgetParentItemProps {
 
 const BudgetParentItem = (props: BudgetParentItemProps): React.ReactNode => {
   const { t } = useTranslation();
-  const { isPrivacyModeEnabled } = usePrivacyMode();
-  const { intlLocale, dayjs } = useLocale();
-  const { preferredCurrency, budgetWarningThreshold } = useUserSettings();
+  const { dayjs } = useLocale();
   const { allTransactionCategories } = useTransactionCategories();
-
-  const updateBudgetMutation = useUpdateBudgetMutation();
-  const deleteBudgetMutation = useDeleteBudgetMutation();
-
-  const [isEditing, { toggle: toggleEditing, close: closeEditing }] =
-    useDisclosure(false);
 
   const categoryKey = props.categoryNode.value.toLowerCase();
   const categoryIcon = getCategoryIcon(
@@ -105,88 +59,37 @@ const BudgetParentItem = (props: BudgetParentItemProps): React.ReactNode => {
   const rollover = props.categoryToRolloverMap.get(categoryKey) ?? 0;
   const rolloverStartMonth = budgets[0]?.rolloverStartMonth ?? null;
   const parentRollsOver = budgets.some(
-    (budget) => budget.rolloverStartMonth !== null,
+    (item) => item.rolloverStartMonth !== null,
   );
   const hasRolloverChildren = props.categoryNode.subCategories.some(
     (subCategory) =>
       (
         props.categoryToBudgetsMap.get(subCategory.value.toLowerCase()) ?? []
-      ).some((budget) => budget.rolloverStartMonth !== null),
+      ).some((item) => item.rolloverStartMonth !== null),
   );
 
   const limit = props.categoryToLimitsMap.get(categoryKey) ?? 0;
   const availableLimit = limit + rollover;
   const childLimitsTotal = props.categoryNode.subCategories.reduce(
     (acc, subCategory) => {
-      const limit =
+      const childLimit =
         props.categoryToLimitsMap.get(subCategory.value.toLowerCase()) ?? 0;
-      return acc + limit;
+      return acc + childLimit;
     },
     0,
   );
-  const newLimitField = useField<number | string>({
-    initialValue: limit ?? 0,
-    validate: (value) => (value !== "" ? null : t("invalid_limit")),
+
+  const {
+    isEditing,
+    toggleEditing,
+    newLimitField,
+    handleEdit,
+    handleDelete,
+  } = useBudgetItemEditor({
+    budgetId: budget?.id ?? null,
+    limit,
+    rolloverStartMonth,
   });
-
-  const projectedProgressValue = React.useMemo(
-    () =>
-      getProjectedProgressValue(
-        amount,
-        projectedAmount,
-        availableLimit,
-        props.isIncome,
-      ),
-    [amount, projectedAmount, availableLimit, props.isIncome],
-  );
-
-  const getElementForLimit = () => {
-    if (isEditing) {
-      return (
-        <BudgetLimitInput
-          field={newLimitField}
-          onSave={(newLimit) => handleEdit(newLimit)}
-          min={childLimitsTotal}
-          key="total-edit"
-        />
-      );
-    }
-
-    return (
-      <AmountText
-        amount={availableLimit}
-        disableStatusColor
-        size="md"
-        isSensitive={isPrivacyModeEnabled}
-        locale={intlLocale}
-        currency={preferredCurrency}
-        decimalPlaces={0}
-        signDisplay={SignDisplay.Auto}
-        className={classes.text}
-        key="total"
-      />
-    );
-  };
-
-  const handleEdit = (
-    newLimit?: number | string,
-    newRolloverStartMonth?: string | null,
-  ) => {
-    if (newLimit === "") {
-      return;
-    }
-    if (!budget) {
-      return;
-    }
-    updateBudgetMutation.mutate({
-      id: budget.id,
-      limit: Number(newLimit),
-      rolloverStartMonth:
-        newRolloverStartMonth === undefined
-          ? rolloverStartMonth
-          : newRolloverStartMonth,
-    });
-  };
 
   return (
     <Group gap="0.75rem" align="flex-start" wrap="nowrap">
@@ -238,68 +141,35 @@ const BudgetParentItem = (props: BudgetParentItemProps): React.ReactNode => {
                 selected={isEditing}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (budget) {
-                    newLimitField.setValue(limit);
-                    toggleEditing();
-                  }
+                  toggleEditing();
                 }}
               >
                 <PencilIcon size={16} />
               </ActionIcon>
             )}
           </Group>
-          <Group gap="0.25rem" justify="flex-end" align="center">
-            <Trans
-              i18nKey="x_of_y"
-              components={[
-                <AmountText
-                  amount={amount}
-                  disableStatusColor
-                  size="md"
-                  isSensitive={isPrivacyModeEnabled}
-                  locale={intlLocale}
-                  currency={preferredCurrency}
-                  decimalPlaces={0}
-                  signDisplay={SignDisplay.Auto}
-                  invertSign={!props.isIncome}
-                  className={classes.text}
-                  key="amount"
-                />,
-                <BodyText tone="secondary" size="sm" key="of" />,
-                getElementForLimit(),
-              ]}
-            />
-          </Group>
+          <BudgetAmountSummary
+            amount={amount}
+            availableLimit={availableLimit}
+            isIncome={props.isIncome}
+            isEditing={isEditing}
+            limitField={newLimitField}
+            minLimit={childLimitsTotal}
+            onSaveLimit={(newLimit) => handleEdit(newLimit)}
+            textClassName={classes.text}
+            ofSize="sm"
+          />
         </Group>
-        <Progress
-          amount={amount}
-          limit={availableLimit}
-          label
-          sections={
-            projectedProgressValue > 0
-              ? [
-                  {
-                    ariaLabel: t("recurring_transactions"),
-                    color: "muted",
-                    striped: true,
-                    value: projectedProgressValue,
-                  },
-                ]
-              : []
-          }
-          size="sm"
-          type={props.isIncome ? "income" : "expense"}
-          warningThreshold={budgetWarningThreshold}
-          ariaLabel={props.categoryNode.value}
-        />
-        <BudgetMetrics
+        <BudgetItemProgress
+          categoryLabel={props.categoryNode.value}
           amount={amount}
           projectedAmount={projectedAmount}
-          limit={availableLimit}
+          availableLimit={availableLimit}
           rollover={
             parentRollsOver || hasRolloverChildren ? rollover : undefined
           }
           isIncome={props.isIncome}
+          progressSize="sm"
         />
       </Stack>
       {isEditing && (
@@ -344,10 +214,7 @@ const BudgetParentItem = (props: BudgetParentItemProps): React.ReactNode => {
                   variant="filled"
                   color="error"
                   size="compact-xs"
-                  onClick={() => {
-                    deleteBudgetMutation.mutate(budget!.id);
-                    closeEditing();
-                  }}
+                  onClick={() => handleDelete(true)}
                 >
                   {t("delete")}
                 </Button>
