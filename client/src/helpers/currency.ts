@@ -57,7 +57,10 @@ export const convertNumberToCurrency = (
  * getCurrencySymbol("EUR"); // => "€"
  * getCurrencySymbol("INR"); // => "INR" (if runtime doesn't provide a specific symbol)
  */
-export const getCurrencySymbol = (currency?: string): string => {
+export const getCurrencySymbol = (
+  currency?: string,
+  locale?: string,
+): string => {
   // Return empty string for no currency
   if (currency == null || currency === "") {
     return "";
@@ -66,7 +69,7 @@ export const getCurrencySymbol = (currency?: string): string => {
   // Try to use Intl.NumberFormat.formatToParts to extract the currency symbol.
   // This works for any valid ISO 4217 currency code supported by the runtime.
   try {
-    const parts = new Intl.NumberFormat(undefined, {
+    const parts = new Intl.NumberFormat(locale, {
       style: "currency",
       currency,
       currencyDisplay: "symbol",
