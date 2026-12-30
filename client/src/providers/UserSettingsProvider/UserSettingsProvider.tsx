@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useUserSettingsQuery } from "~/hooks/queries/useUserSettingsQuery";
+import { resolverCodigoIdioma } from "~/helpers/locale";
 
 export interface UserSettingsContextValue {
   preferredCurrency: string;
@@ -51,19 +52,19 @@ export const UserSettingsProvider = ({
   const { i18n } = useTranslation();
   const userSettingsQuery = useUserSettingsQuery();
 
-  React.useEffect(() => {
+   React.useEffect(() => {
     if (userSettingsQuery.data?.language) {
-      if (userSettingsQuery.data.language === "default") {
-        // Let i18n detect and use browser's locale
-        const userLanguage = navigator.language;
-        i18n.changeLanguage(userLanguage);
-      } else {
-        // Use explicitly set language preference
-        i18n.changeLanguage(userSettingsQuery.data.language);
-      }
+      // "default" usa el idioma del navegador; en ambos casos el valor se
+      // convierte a un idioma soportado antes de llegar a i18next.
+      i18n.changeLanguage(
+        resolverCodigoIdioma(
+          userSettingsQuery.data.language,
+          navigator.language,
+        ),
+      );
     }
   }, [userSettingsQuery.data?.language, i18n]);
-
+  
   const userSettingsValue: UserSettingsContextValue = {
     preferredCurrency: userSettingsQuery.data?.currency ?? "USD",
     decimalPlaces: userSettingsQuery.data?.decimalPlaces ?? 2,
