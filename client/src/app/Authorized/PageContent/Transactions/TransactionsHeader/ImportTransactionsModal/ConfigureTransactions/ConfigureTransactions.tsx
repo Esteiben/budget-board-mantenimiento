@@ -28,6 +28,43 @@ interface ConfigureTransactionsProps {
   goBackToPreviousDialog: () => void;
 }
 
+const getImportValidationMessage = (
+  hasTransactions: boolean,
+  columns: ISelectedColumns,
+  options: IColumnsOptions,
+) => {
+  if (!hasTransactions) {
+    return "no_transactions_to_import_message";
+  }
+
+  if (options.useSingleAccount && !columns.account?.trim()) {
+    return "account_name_is_required_message";
+  }
+  if (!options.useSingleAccount && !columns.account) {
+    return "account_column_is_required_message";
+  }
+
+  const hasMappedField =
+    columns.date || columns.merchantName || columns.category;
+  const hasMappedAmount = options.splitAmountColumn
+    ? columns.incomeAmount || columns.expenseAmount
+    : columns.amount;
+  if (!hasMappedField && !hasMappedAmount) {
+    return options.splitAmountColumn
+      ? "transaction_import_columns_required_split_amount_message"
+      : "transaction_import_columns_required_message";
+  }
+
+  if (options.decimalSeparator.length === 0) {
+    return "decimal_separator_required_message";
+  }
+  if (options.thousandsSeparator === options.decimalSeparator) {
+    return "thousands_and_decimal_separator_must_differ_message";
+  }
+
+  return null;
+};
+
 const ConfigureTransactions = (
   props: ConfigureTransactionsProps,
 ): React.ReactNode => {
@@ -86,58 +123,13 @@ const ConfigureTransactions = (
     useSingleAccount: false,
   });
 
-  const disableNextButton = () => {
-    // Cannot proceed if there are no imported transactions.
-    if (importedTransactionsTableData.length === 0) {
-      setAlertDetails(t("no_transactions_to_import_message"));
-      return;
-    }
-
-    if (
-      columnsOptions.useSingleAccount
-        ? !columnsSelect.account?.trim()
-        : !columnsSelect.account
-    ) {
-      setAlertDetails(
-        columnsOptions.useSingleAccount
-          ? t("account_name_is_required_message")
-          : t("account_column_is_required_message"),
-      );
-      return;
-    }
-
-    if (
-      !columnsSelect.date &&
-      !columnsSelect.merchantName &&
-      !columnsSelect.category
-    ) {
-      if (columnsOptions.splitAmountColumn) {
-        if (!columnsSelect.incomeAmount && !columnsSelect.expenseAmount) {
-          setAlertDetails(
-            t("transaction_import_columns_required_split_amount_message"),
-          );
-          return;
-        }
-      } else if (!columnsSelect.amount) {
-        setAlertDetails(t("transaction_import_columns_required_message"));
-        return;
-      }
-    }
-
-    if (columnsOptions.decimalSeparator.length === 0) {
-      setAlertDetails(t("decimal_separator_required_message"));
-      return;
-    }
-    if (columnsOptions.thousandsSeparator === columnsOptions.decimalSeparator) {
-      setAlertDetails(t("thousands_and_decimal_separator_must_differ_message"));
-      return;
-    }
-
-    setAlertDetails(null);
-  };
-
   React.useEffect(() => {
-    disableNextButton();
+    const message = getImportValidationMessage(
+      importedTransactionsTableData.length > 0,
+      columnsSelect,
+      columnsOptions,
+    );
+    setAlertDetails(message === null ? null : t(message));
   }, [
     importedTransactionsTableData,
     columnsSelect,
@@ -422,7 +414,9 @@ const ConfigureTransactions = (
         parseImportedTransactions();
 
       // Expense transactions can be indicated in a separate column.
-      setImportedTransactionsTableData(applyExpensesColumn(importedTransactions));
+      setImportedTransactionsTableData(
+        applyExpensesColumn(importedTransactions),
+      );
     } catch (e) {
       showNotification({
         type: NotificationType.Error,
