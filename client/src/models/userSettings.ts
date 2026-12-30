@@ -1,3 +1,5 @@
+import { SUPPORTED_LANGUAGES } from "~/helpers/locale";
+
 export interface IUserSettingsResponse {
   currency: string;
   decimalPlaces: number;
@@ -45,14 +47,10 @@ export class LanguageItem {
 
 export const Languages: LanguageItem[] = [
   { value: "default", label: "system_default" },
-  { value: "en-us", label: "english_us" },
-  { value: "de", label: "german" },
-  { value: "fr", label: "french" },
-  { value: "pt-br", label: "portuguese_brazilian" },
-  { value: "zh-hans", label: "chinese_simplified" },
-  { value: "id", label: "indonesian" },
-  { value: "it", label: "italian" },
-  { value: "ru", label: "russian" },
+  ...SUPPORTED_LANGUAGES.map((language) => ({
+    value: language.code,
+    label: language.label,
+  })),
 ];
 
 export class DateFormatItem {
