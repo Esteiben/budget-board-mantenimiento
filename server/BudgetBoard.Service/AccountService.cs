@@ -193,7 +193,7 @@ public class AccountService(
         IEnumerable<IAccountIndexRequest> orderedAccounts
     )
     {
-        var userData = await GetCurrentUserAsync(userGuid);
+        var userData = await GetCurrentUserAsync(userGuid, users => users.Include(u => u.Accounts));
 
         foreach (var orderedAccount in orderedAccounts)
         {
@@ -268,13 +268,24 @@ public class AccountService(
         protected override bool ShouldRetryOn(Exception exception) => false;
     }
 
-    private async Task<ApplicationUser> GetCurrentUserAsync(Guid id)
+    private Task<ApplicationUser> GetCurrentUserAsync(
+        Guid id,
+        Func<IQueryable<ApplicationUser>, IQueryable<ApplicationUser>> includeQuery
+    )
     {
-        return await UserDataServiceHelper.GetCurrentUserAsync(
+        return UserDataServiceHelper.GetCurrentUserAsync(
             userDataContext,
             logger,
             logLocalizer,
             responseLocalizer,
+            id,
+            includeQuery
+        );
+    }
+
+    private Task<ApplicationUser> GetCurrentUserAsync(Guid id)
+    {
+        return GetCurrentUserAsync(
             id,
             users =>
                 users

@@ -1074,34 +1074,98 @@ public class AccountServiceTests()
 
         var accountFaker = new AccountFaker(helper.demoUser.Id);
         var accounts = accountFaker.Generate(10);
-        var rnd = new Random();
-        accounts = [.. accounts.OrderBy(a => rnd.Next())];
+        var institution = new InstitutionFaker(helper.demoUser.Id).Generate();
+        helper.UserDataContext.Institutions.Add(institution);
         for (int i = 0; i < accounts.Count; i++)
         {
+            accounts[i].InstitutionID = institution.ID;
             accounts[i].Index = i;
         }
 
         helper.UserDataContext.Accounts.AddRange(accounts);
         helper.UserDataContext.SaveChanges();
 
-        var orderedAccounts = new List<IAccountIndexRequest>();
-        List<Account> shuffledAccounts = [.. accounts.OrderBy(a => Guid.NewGuid())];
-        foreach (var account in shuffledAccounts)
-        {
-            orderedAccounts.Add(
-                new AccountIndexRequest { ID = account.ID, Index = accounts.IndexOf(account) }
-            );
-        }
+        var orderedAccounts = accounts
+            .Select((account, index) => new AccountIndexRequest
+            {
+                ID = account.ID,
+                Index = accounts.Count - 1 - index,
+            })
+            .ToList();
 
         // Act
+        helper.UserDataContext.ChangeTracker.Clear();
         await accountService.OrderAccountsAsync(helper.demoUser.Id, orderedAccounts);
 
         // Assert
-        helper
-            .demoUser.Accounts.OrderBy(a => a.Index)
+        helper.UserDataContext.ChangeTracker.Clear();
+        var savedIds = await helper.UserDataContext.Accounts
+            .Where(a => a.UserID == helper.demoUser.Id)
+            .OrderBy(a => a.Index)
             .Select(a => a.ID)
-            .Should()
-            .BeEquivalentTo(orderedAccounts.OrderBy(o => o.Index).Select(o => o.ID));
+            .ToListAsync();
+        savedIds.Should().Equal(accounts.AsEnumerable().Reverse().Select(a => a.ID));
+    }
+
+    [Fact]
+    public async Task OrderAccountsAsync_WhenReordering_ShouldNotLoadTransactionsOrBalances()
+    {
+        // Arrange
+        var helper = new TestHelper();
+        var context = helper.UserDataContext;
+        var service = new AccountService(
+            Mock.Of<ILogger<IAccountService>>(),
+            context,
+            Mock.Of<IInstitutionService>(),
+            Mock.Of<ITransactionService>(),
+            Mock.Of<INowProvider>(),
+            TestHelper.CreateMockLocalizer<ResponseStrings>(),
+            TestHelper.CreateMockLocalizer<LogStrings>()
+        );
+
+        var institution = new InstitutionFaker(helper.demoUser.Id).Generate();
+        context.Institutions.Add(institution);
+        var accounts = new AccountFaker(helper.demoUser.Id).Generate(2);
+        for (int i = 0; i < accounts.Count; i++)
+        {
+            accounts[i].InstitutionID = institution.ID;
+            accounts[i].Index = i;
+        }
+
+        context.Accounts.AddRange(accounts);
+        context.Transactions.Add(new TransactionFaker([accounts[0].ID]).Generate());
+        context.Balances.Add(new BalanceFaker([accounts[0].ID]).Generate());
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        // Observe only entities tracked by queries during reordering.
+        var loadedHistory = new List<string>();
+        context.ChangeTracker.Tracked += (_, args) =>
+        {
+            if (args.FromQuery && args.Entry.Entity is Transaction or Balance)
+            {
+                loadedHistory.Add(args.Entry.Metadata.ClrType.Name);
+            }
+        };
+
+        // Act
+        await service.OrderAccountsAsync(
+            helper.demoUser.Id,
+            [
+                new AccountIndexRequest { ID = accounts[0].ID, Index = 1 },
+                new AccountIndexRequest { ID = accounts[1].ID, Index = 0 },
+            ]
+        );
+
+        // Assert
+        context.ChangeTracker.Clear();
+        var savedIds = await context.Accounts
+            .Where(a => a.UserID == helper.demoUser.Id)
+            .OrderBy(a => a.Index)
+            .Select(a => a.ID)
+            .ToListAsync();
+        savedIds.Should().Equal(accounts[1].ID, accounts[0].ID);
+        loadedHistory.Should().BeEmpty();
     }
 
     [Fact]
