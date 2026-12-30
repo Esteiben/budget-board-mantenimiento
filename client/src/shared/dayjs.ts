@@ -10,7 +10,12 @@ import updateLocale from "dayjs/plugin/updateLocale";
 import "dayjs/locale/de";
 import "dayjs/locale/en";
 import "dayjs/locale/fr";
+import "dayjs/locale/id";
+import "dayjs/locale/it";
+import "dayjs/locale/pt-br";
+import "dayjs/locale/ru";
 import "dayjs/locale/zh-cn";
+
 
 // Extend dayjs with the necessary plugins
 
