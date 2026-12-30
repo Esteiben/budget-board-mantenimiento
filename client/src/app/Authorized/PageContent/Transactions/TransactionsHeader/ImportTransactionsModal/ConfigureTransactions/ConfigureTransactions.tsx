@@ -281,6 +281,11 @@ const ConfigureTransactions = (
       return amount;
     };
 
+    const parseAmount = (value: string, multiplier = 1) => {
+      const parsed = parseFloat(sanitizeAmountString(value));
+      return Number.isNaN(parsed) ? null : applyInversion(parsed * multiplier);
+    };
+
     if (columnsOptions.splitAmountColumn) {
       const incomeValue: string | null = columnsSelect.incomeAmount
         ? (row[columnsSelect.incomeAmount] as string)
@@ -299,21 +304,17 @@ const ConfigureTransactions = (
       }
 
       if (incomeValue) {
-        const parsed = parseFloat(sanitizeAmountString(incomeValue));
-        return Number.isNaN(parsed) ? null : applyInversion(parsed);
+        return parseAmount(incomeValue);
       }
       if (expenseValue) {
-        const parsed = parseFloat(sanitizeAmountString(expenseValue));
-        return Number.isNaN(parsed) ? null : applyInversion(parsed * -1);
+        return parseAmount(expenseValue, -1);
       }
     } else {
       const amountValue: string | null = columnsSelect.amount
         ? (row[columnsSelect.amount] as string)
         : null;
       if (amountValue) {
-        const sanitized = sanitizeAmountString(amountValue);
-        const parsed = parseFloat(sanitized);
-        return Number.isNaN(parsed) ? null : applyInversion(parsed);
+        return parseAmount(amountValue);
       }
     }
     return null;
