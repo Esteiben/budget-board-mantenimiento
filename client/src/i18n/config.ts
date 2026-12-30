@@ -5,6 +5,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 // Backend to load translations from files.
 import HttpBackend from "i18next-http-backend";
+import { DEFAULT_LANGUAGE_CODE, resolverCodigoIdioma } from "~/helpers/locale";
 
 i18n
   // Add React bindings as a plugin.
@@ -15,12 +16,16 @@ i18n
   .init({
     // Config options
 
-    // Detect user's language from browser
-    lng: typeof window !== "undefined" ? window.navigator.language : "en-us",
+      // Detecta el idioma del navegador y lo convierte a un idioma soportado,
+    // así por ejemplo "de-DE" carga las traducciones de "de".
+    lng: resolverCodigoIdioma(
+      null,
+      typeof window !== "undefined" ? window.navigator.language : null,
+    ),
 
     // Fallback locale used when a translation is
     // missing in the active locale.
-    fallbackLng: "en-us",
+    fallbackLng: DEFAULT_LANGUAGE_CODE,
 
     // Enables useful output in the browser’s
     // dev console.
