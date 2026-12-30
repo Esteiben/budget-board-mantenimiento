@@ -2,18 +2,11 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import dayjs from "~/shared/dayjs";
 import { getCurrencySymbol } from "~/helpers/currency";
+import {
+  obtenerSeparadoresNumericos,
+  resolverIdiomaSoportado,
+} from "~/helpers/locale";
 import { useUserSettingsQuery } from "~/hooks/queries/useUserSettingsQuery";
-
-const localeMap: Record<string, string> = {
-  "en-us": "en",
-  de: "de",
-  fr: "fr",
-  "pt-br": "pt-br",
-  "zh-hans": "zh-cn",
-  id: "id",
-  it: "it",
-  ru: "ru",
-};
 
 export interface LocaleContextValue {
   dayjs: typeof dayjs;
@@ -67,39 +60,37 @@ export const LocaleProvider = ({
     }
   };
 
+  // Se resuelve el idioma una sola vez y se reutiliza en todo el componente.
+  const language = resolverIdiomaSoportado(i18n.language);
+
   // Update dayjs locale whenever i18n language changes
   React.useEffect(() => {
-    const dayjsLocale = localeMap[i18n.language] || "en";
-    dayjs.locale(dayjsLocale);
-  }, [i18n.language]);
+    dayjs.locale(language.dayjsLocale);
+  }, [language.dayjsLocale]);
 
   const localeValue: LocaleContextValue = React.useMemo(() => {
-    const dayjsLocale = localeMap[i18n.language] || "en";
     const userDateFormat = userSettingsQuery.data?.dateFormat;
 
     // If user has custom format, use it; otherwise use locale's default "L"
     const dateFormat =
       userDateFormat && userDateFormat !== "default" ? userDateFormat : "L";
 
-    const formatter = new Intl.NumberFormat(dayjsLocale);
-    const parts = formatter.formatToParts(1234.56);
-
     return {
       dayjs,
-      dayjsLocale,
-      intlLocale: i18n.language,
+      dayjsLocale: language.dayjsLocale,
+      intlLocale: language.intlLocale,
       dateFormat,
       longDateFormat: getLongDateFormat(dateFormat),
-      decimalSeparator:
-        parts.find((part) => part.type === "decimal")?.value || ".",
-      thousandsSeparator:
-        parts.find((part) => part.type === "group")?.value || ",",
+      ...obtenerSeparadoresNumericos(language.intlLocale),
       currencySymbol: userSettingsQuery.data?.currency
-        ? getCurrencySymbol(userSettingsQuery.data.currency)
+        ? getCurrencySymbol(
+            userSettingsQuery.data.currency,
+            language.intlLocale,
+          )
         : "$",
     };
   }, [
-    i18n.language,
+    language,
     userSettingsQuery.data?.dateFormat,
     userSettingsQuery.data?.currency,
   ]);
