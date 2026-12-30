@@ -363,42 +363,29 @@ const ConfigureTransactions = (
       } as ITransactionImportTableData;
     });
 
-  /**
-   * Applies the configured "expenses" column rule to a list of imported transactions.
-   *
-   * When the expenses column feature is enabled and a non-empty column identifier is provided,
-   * this function iterates the provided transactions and, for each transaction whose type
-   * (converted to string) equals the configured expenses column value and which has a truthy amount,
-   * it negates the transaction.amount in-place (amount *= -1).
-   *
-   * Important details:
-   * - Mutates the objects in the transactions array directly.
-   * - Comparison uses transaction.type.toString() === columnsOptions.expensesColumn.
-   * - Only transactions with a truthy amount are modified (0, null, undefined are ignored).
-   * - Negation will flip the sign of any existing amount (positive -> negative, negative -> positive).
-   *
-   * @param transactions - Array of transaction import rows to apply the expenses rule to.
-   * @returns void
-   */
-  const applyExpensesColumn = (transactions: ITransactionImportTableData[]) => {
+  const applyExpensesColumn = (
+    transactions: ITransactionImportTableData[],
+  ): ITransactionImportTableData[] => {
+    const { expensesColumn, expensesColumnValue, includeExpensesColumn } =
+      columnsOptions;
     if (
-      columnsOptions.includeExpensesColumn &&
-      (columnsOptions.expensesColumn?.length ?? 0) > 0 &&
-      (columnsOptions.expensesColumnValue?.length ?? 0) > 0
+      !includeExpensesColumn ||
+      !expensesColumn?.length ||
+      !expensesColumnValue?.length
     ) {
-      transactions.forEach((transaction) => {
-        if (
-          transaction.type != null &&
-          areStringsEqual(
-            transaction.type.toString(),
-            columnsOptions.expensesColumnValue!,
-          ) &&
-          transaction.amount
-        ) {
-          transaction.amount *= -1;
-        }
-      });
+      return transactions;
     }
+
+    return transactions.map((transaction) => {
+      if (
+        transaction.type != null &&
+        areStringsEqual(transaction.type.toString(), expensesColumnValue) &&
+        transaction.amount
+      ) {
+        return { ...transaction, amount: transaction.amount * -1 };
+      }
+      return transaction;
+    });
   };
 
   /**
@@ -435,9 +422,7 @@ const ConfigureTransactions = (
         parseImportedTransactions();
 
       // Expense transactions can be indicated in a separate column.
-      applyExpensesColumn(importedTransactions);
-
-      setImportedTransactionsTableData(importedTransactions);
+      setImportedTransactionsTableData(applyExpensesColumn(importedTransactions));
     } catch (e) {
       showNotification({
         type: NotificationType.Error,
